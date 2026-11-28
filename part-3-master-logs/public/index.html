@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Centralized Shopify Master Audit Logs</title>
+    <link rel="stylesheet" href="/styles.css" />
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topbar__brand">
+        <span class="logo-dot" aria-hidden="true"></span>
+        <div>
+          <h1>Shopify Master Audit Logs</h1>
+          <p class="subtitle">Multi-Store Activity, Actor Attribution &amp; IST Audit Trail</p>
+        </div>
+      </div>
+      <div class="topbar__actions">
+        <span id="SseStatus" class="sse-pill sse-pill--connecting">Connecting live stream...</span>
+        <button id="BtnSimulate" class="btn btn--secondary" type="button">Simulate Multi-Store Demo</button>
+        <button id="BtnOpenConnect" class="btn btn--primary" type="button">+ Connect Store</button>
+        <a id="BtnExportCsv" class="btn btn--outline" href="/api/activities/export">Export CSV</a>
+      </div>
+    </header>
+
+    <main class="container">
+      <!-- KPI Summary -->
+      <section class="kpi-grid" aria-label="Audit summary metrics">
+        <article class="kpi-card">
+          <span class="kpi-label">Total Activities</span>
+          <strong id="KpiTotal" class="kpi-value">0</strong>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label">Connected Stores</span>
+          <strong id="KpiStores" class="kpi-value">0</strong>
+        </article>
+        <article class="kpi-card kpi-card--warn">
+          <span class="kpi-label">Unknown Actor Events</span>
+          <strong id="KpiUnknown" class="kpi-value">0</strong>
+        </article>
+        <article class="kpi-card kpi-card--alert">
+          <span class="kpi-label">Outside Approved Window</span>
+          <strong id="KpiOutside" class="kpi-value">0</strong>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label">Dead-Letter Queue</span>
+          <strong id="KpiDlq" class="kpi-value">0</strong>
+        </article>
+      </section>
+
+      <!-- Connected Stores -->
+      <section class="panel" aria-labelledby="StoresHeading">
+        <div class="panel__header">
+          <h2 id="StoresHeading">Connected Shopify Stores</h2>
+          <span class="panel__hint">Sync pulls live GraphQL <code>events</code> (<code>BasicEvent</code>) directly from each store</span>
+        </div>
+        <div id="StoresList" class="stores-strip">
+          <p class="muted">No stores connected yet. Click <strong>+ Connect Store</strong> or <strong>Simulate Multi-Store Demo</strong>.</p>
+        </div>
+      </section>
+
+      <!-- Filters -->
+      <section class="panel" aria-labelledby="FiltersHeading">
+        <div class="panel__header">
+          <h2 id="FiltersHeading">Activity Log Filters</h2>
+          <button id="BtnResetFilters" class="btn btn--ghost" type="button">Reset Filters</button>
+        </div>
+        <form id="FilterForm" class="filters-grid">
+          <label class="field">
+            <span>Store</span>
+            <select id="FilterStore" name="storeId">
+              <option value="">All stores</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Category</span>
+            <select id="FilterCategory" name="category">
+              <option value="">All categories</option>
+              <option value="products">Products</option>
+              <option value="collections">Collections</option>
+              <option value="discounts">Discounts</option>
+              <option value="themes_and_code">Themes &amp; Code</option>
+              <option value="pages">Pages</option>
+              <option value="blogs_and_articles">Blogs &amp; Articles</option>
+              <option value="store_settings">Store Settings</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Action</span>
+            <select id="FilterAction" name="action">
+              <option value="">All actions</option>
+              <option value="created">Created</option>
+              <option value="updated">Updated</option>
+              <option value="deleted">Deleted</option>
+              <option value="published">Published</option>
+              <option value="deployed">Deployed</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Actor Type</span>
+            <select id="FilterActorType" name="actorType">
+              <option value="">All actors</option>
+              <option value="staff">Staff</option>
+              <option value="app">App</option>
+              <option value="api_integration">API Integration</option>
+              <option value="deployment_pipeline">CI/CD Pipeline</option>
+              <option value="unknown">Unknown / Missing</option>
+            </select>
+          </label>
+          <label class="field field--wide">
+            <span>Search (Resource Name, ID, Description, Actor)</span>
+            <input id="FilterSearch" name="search" type="search" placeholder="e.g. Coffee Scrub, 15506..., CI/CD" />
+          </label>
+          <label class="field">
+            <span>From (UTC/ISO or Local)</span>
+            <input id="FilterFrom" name="from" type="datetime-local" />
+          </label>
+          <label class="field">
+            <span>To (UTC/ISO or Local)</span>
+            <input id="FilterTo" name="to" type="datetime-local" />
+          </label>
+          <div class="field field--toggles">
+            <label class="checkbox"><input id="FilterUnknownOnly" type="checkbox" /> Highlight Unknown Actors Only</label>
+            <label class="checkbox"><input id="FilterOutsideOnly" type="checkbox" /> Outside Deployment Window Only</label>
+          </div>
+        </form>
+      </section>
+
+      <!-- Activities Table -->
+      <section class="panel" aria-labelledby="LogsHeading">
+        <div class="panel__header">
+          <h2 id="LogsHeading">Master Activity Stream (IST — Asia/Kolkata)</h2>
+          <span id="PaginationSummary" class="muted">Loading...</span>
+        </div>
+
+        <div class="table-wrap">
+          <table class="audit-table">
+            <thead>
+              <tr>
+                <th>Timestamp (IST)</th>
+                <th>Store</th>
+                <th>Category &amp; Action</th>
+                <th>Activity &amp; Resource</th>
+                <th>Actor</th>
+                <th>Source</th>
+                <th>Changes / Flags</th>
+              </tr>
+            </thead>
+            <tbody id="ActivitiesBody">
+              <tr><td colspan="7" class="empty-cell">Loading activities...</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="pagination-bar">
+          <button id="BtnPrevPage" class="btn btn--outline" type="button" disabled>Previous</button>
+          <span id="PageIndicator" class="muted">Page 1 of 1</span>
+          <button id="BtnNextPage" class="btn btn--outline" type="button" disabled>Next</button>
+        </div>
+      </section>
+    </main>
+
+    <!-- Activity Detail Drawer -->
+    <aside id="DetailDrawer" class="drawer" hidden aria-label="Activity details">
+      <div class="drawer__backdrop" id="DrawerBackdrop"></div>
+      <div class="drawer__panel" role="dialog" aria-modal="true" aria-labelledby="DrawerTitle">
+        <div class="drawer__header">
+          <h2 id="DrawerTitle">Activity Details</h2>
+          <button id="BtnCloseDrawer" class="btn btn--ghost" type="button">Close</button>
+        </div>
+        <div id="DrawerContent" class="drawer__body"></div>
+      </div>
+    </aside>
+
+    <!-- Connect Store Modal -->
+    <div id="ConnectModal" class="modal" hidden>
+      <div class="modal__backdrop" id="ModalBackdrop"></div>
+      <div class="modal__dialog" role="dialog" aria-modal="true" aria-labelledby="ModalTitle">
+        <div class="modal__header">
+          <h2 id="ModalTitle">Connect Shopify Store</h2>
+          <button id="BtnCloseModal" class="btn btn--ghost" type="button">Close</button>
+        </div>
+        <form id="ConnectStoreForm" class="modal__form">
+          <label class="field">
+            <span>Store Name</span>
+            <input name="storeName" required placeholder="e.g. Hatim Dev Store" />
+          </label>
+          <label class="field">
+            <span>Shop Domain</span>
+            <input name="shopDomain" required placeholder="hatim-mcaffiene-assignment.myshopify.com" />
+          </label>
+          <label class="field">
+            <span>Client ID (2026 Dev Dashboard)</span>
+            <input name="clientId" placeholder="Optional if using static Admin token" />
+          </label>
+          <label class="field">
+            <span>Client Secret</span>
+            <input name="clientSecret" type="password" placeholder="Encrypted at rest via AES-256-GCM" />
+          </label>
+          <label class="field">
+            <span>Static Admin Access Token (Legacy Custom App)</span>
+            <input name="adminAccessToken" type="password" placeholder="Optional shpat_... token" />
+          </label>
+          <label class="field">
+            <span>Webhook Signing Secret</span>
+            <input name="webhookSecret" type="password" placeholder="Defaults to Client Secret if omitted" />
+          </label>
+          <div class="modal__row">
+            <label class="field">
+              <span>Approved Window Start (IST)</span>
+              <input name="approvedWindowStartIst" value="09:00" />
+            </label>
+            <label class="field">
+              <span>Approved Window End (IST)</span>
+              <input name="approvedWindowEndIst" value="21:00" />
+            </label>
+          </div>
+          <p id="ConnectFormMsg" class="form-msg"></p>
+          <div class="modal__footer">
+            <button type="submit" class="btn btn--primary">Connect &amp; Encrypt Credentials</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </body>
+</html>

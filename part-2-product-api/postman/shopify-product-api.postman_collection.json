@@ -1,0 +1,149 @@
+{
+  "info": {
+    "_postman_id": "a62a40bb-2026-4073-8fb5-part2productapi",
+    "name": "Shopify Product Management API (Part 2)",
+    "description": "Postman collection for testing GET/POST/PUT /api/products and HMAC-verified POST /api/webhooks/products-update against Shopify Admin GraphQL API 2026-10.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3001" },
+    { "key": "productId", "value": "REPLACE_WITH_NUMERIC_OR_GID" },
+    { "key": "webhookSecret", "value": "replace_with_your_shopify_webhook_secret" },
+    { "key": "shopDomain", "value": "your-dev-store.myshopify.com" },
+    { "key": "nextCursor", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Health Check",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/health"
+      }
+    },
+    {
+      "name": "GET /api/products (List with status filter & pagination)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "const json = pm.response.json();",
+              "if (json.pagination && json.pagination.endCursor) {",
+              "  pm.collectionVariables.set('nextCursor', json.pagination.endCursor);",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/products?limit=5&status=ACTIVE",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "products"],
+          "query": [
+            { "key": "limit", "value": "5" },
+            { "key": "status", "value": "ACTIVE" },
+            { "key": "after", "value": "{{nextCursor}}", "disabled": true }
+          ]
+        }
+      }
+    },
+    {
+      "name": "POST /api/products (Single Variant + Initial Inventory)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Created 201', () => pm.response.to.have.status(201));",
+              "const json = pm.response.json();",
+              "if (json.product && json.product.legacyId) {",
+              "  pm.collectionVariables.set('productId', json.product.legacyId);",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Arabica Coffee Body Scrub\",\n  \"descriptionHtml\": \"<p>Exfoliating coffee body scrub for smooth skin.</p>\",\n  \"vendor\": \"Demo Brand\",\n  \"productType\": \"Body Care\",\n  \"tags\": [\"coffee\", \"bestseller\"],\n  \"status\": \"ACTIVE\",\n  \"price\": \"449.00\",\n  \"compareAtPrice\": \"549.00\",\n  \"sku\": \"COFFEE-SCRUB-100G\",\n  \"inventoryQuantity\": 35\n}"
+        },
+        "url": "{{baseUrl}}/api/products"
+      }
+    },
+    {
+      "name": "POST /api/products (Multi-Variant with Options + Inventory)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Green Tea Face Serum\",\n  \"descriptionHtml\": \"<p>Lightweight hydrating serum.</p>\",\n  \"vendor\": \"Demo Brand\",\n  \"productType\": \"Face Care\",\n  \"tags\": [\"green-tea\", \"vegan\"],\n  \"status\": \"ACTIVE\",\n  \"variants\": [\n    {\n      \"optionValues\": [{ \"optionName\": \"Size\", \"name\": \"30ml\" }],\n      \"price\": \"499.00\",\n      \"compareAtPrice\": \"599.00\",\n      \"sku\": \"GT-SERUM-30\",\n      \"inventoryQuantity\": 20\n    },\n    {\n      \"optionValues\": [{ \"optionName\": \"Size\", \"name\": \"50ml\" }],\n      \"price\": \"699.00\",\n      \"compareAtPrice\": \"799.00\",\n      \"sku\": \"GT-SERUM-50\",\n      \"inventoryQuantity\": 15\n    }\n  ]\n}"
+        },
+        "url": "{{baseUrl}}/api/products"
+      }
+    },
+    {
+      "name": "PUT /api/products/:id (Update Product, Price & Inventory Set)",
+      "request": {
+        "method": "PUT",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Arabica Coffee Body Scrub (Updated)\",\n  \"status\": \"ACTIVE\",\n  \"price\": \"429.00\",\n  \"compareAtPrice\": \"549.00\",\n  \"inventory\": {\n    \"mode\": \"set\",\n    \"quantity\": 42,\n    \"changeFromQuantity\": null,\n    \"reason\": \"correction\"\n  }\n}"
+        },
+        "url": "{{baseUrl}}/api/products/{{productId}}"
+      }
+    },
+    {
+      "name": "POST /api/webhooks/products-update (Auto-Signed HMAC)",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const rawBody = pm.request.body.raw;",
+              "const secret = pm.collectionVariables.get('webhookSecret');",
+              "const hash = CryptoJS.HmacSHA256(rawBody, secret);",
+              "const hmacBase64 = CryptoJS.enc.Base64.stringify(hash);",
+              "pm.request.headers.upsert({ key: 'X-Shopify-Hmac-Sha256', value: hmacBase64 });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "X-Shopify-Topic", "value": "products/update" },
+          { "key": "X-Shopify-Shop-Domain", "value": "{{shopDomain}}" },
+          { "key": "X-Shopify-Webhook-Id", "value": "postman-delivery-001" },
+          { "key": "X-Shopify-Api-Version", "value": "2026-10" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"id\": 999888777,\n  \"admin_graphql_api_id\": \"gid://shopify/Product/999888777\",\n  \"title\": \"Arabica Coffee Body Scrub\",\n  \"status\": \"active\",\n  \"vendor\": \"Demo Brand\",\n  \"variants\": [{ \"id\": 111222333 }],\n  \"updated_at\": \"2026-11-28T02:00:00Z\"\n}"
+        },
+        "url": "{{baseUrl}}/api/webhooks/products-update"
+      }
+    },
+    {
+      "name": "GET /api/webhooks/events (Inspect Recorded Webhook Events)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/webhooks/events"
+      }
+    }
+  ]
+}

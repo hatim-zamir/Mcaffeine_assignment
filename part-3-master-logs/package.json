@@ -1,0 +1,21 @@
+{
+  "name": "shopify-centralized-master-logs",
+  "version": "1.0.0",
+  "description": "Part 3: Centralized Multi-Store Shopify Activity & Audit Log System MVP",
+  "main": "src/server.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "node --test tests"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "helmet": "^8.0.0",
+    "sql.js": "^1.12.0"
+  }
+}

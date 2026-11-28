@@ -1,0 +1,36 @@
+{
+  "sections": {
+    "main": {
+      "type": "main-product",
+      "settings": {}
+    },
+    "related_collection_listing": {
+      "type": "multipurpose-listing",
+      "settings": {
+        "content_type": "products",
+        "collection": "{{ product.metafields.custom.related_collection.value }}",
+        "heading": "{{ product.metafields.custom.routine_heading.value }}",
+        "subheading": "<p>Pairs well with your selection.</p>",
+        "show_view_all": true,
+        "cta_text": "Explore routine",
+        "cta_url": "{{ product.metafields.custom.related_collection.value.url }}",
+        "max_items": 6,
+        "desktop_columns": 4,
+        "tablet_columns": 3,
+        "mobile_cards_per_view": "1.25",
+        "card_gap": 20,
+        "enable_slider": true,
+        "show_arrows": true,
+        "image_ratio": "4 / 5",
+        "show_metafield_badge": true,
+        "background_color": "#ffffff",
+        "card_background_color": "#f8fafc",
+        "text_color": "#111827"
+      }
+    }
+  },
+  "order": [
+    "main",
+    "related_collection_listing"
+  ]
+}

@@ -1,0 +1,207 @@
+{%- comment -%}
+  Reusable Listing Card Snippet
+  Parameters:
+  - card_type: 'product' | 'collection' | 'article' | 'page'
+  - item: Shopify Liquid object (product, collection, article, or page)
+  - is_placeholder: Boolean (design-mode editor preview when no data source selected)
+  - placeholder_index: Number
+  - image_override: Optional image object (e.g. from page_item block)
+  - excerpt_override: Optional string (e.g. from page_item block)
+  - image_ratio: CSS aspect-ratio value ('1 / 1', '4 / 5', '4 / 3', '16 / 9')
+  - show_description: Boolean
+  - show_vendor: Boolean
+  - show_metafield_badge: Boolean
+  - desktop_cols: Number
+  - card_index: Number
+{%- endcomment -%}
+
+{%- liquid
+  assign ratio = image_ratio | default: '4 / 5'
+  assign cols = desktop_cols | default: 4
+  assign img_sizes = '(min-width: 1024px) calc((100vw - 96px) / ' | append: cols | append: '), (min-width: 750px) 33vw, 78vw'
+
+  assign card_title = ''
+  assign card_url = '#'
+  assign card_image = blank
+  assign card_excerpt = ''
+  assign card_badge = ''
+  assign card_date = blank
+  assign is_on_sale = false
+  assign is_sold_out = false
+
+  if is_placeholder
+    case card_type
+      when 'product'
+        assign card_title = 'Sample Product ' | append: placeholder_index
+      when 'collection'
+        assign card_title = 'Sample Collection ' | append: placeholder_index
+        assign card_excerpt = 'Curated collection description preview shown in Theme Editor.'
+      when 'article'
+        assign card_title = 'Sample Blog Article ' | append: placeholder_index
+        assign card_excerpt = 'Article excerpt preview. Select a blog in section settings.'
+      when 'page'
+        assign card_title = 'Sample Page ' | append: placeholder_index
+        assign card_excerpt = 'Page summary preview. Add Page blocks or a navigation menu.'
+    endcase
+  else
+    case card_type
+      when 'product'
+        assign card_title = item.title
+        assign card_url = item.url
+        assign card_image = item.featured_media.preview_image | default: item.featured_image
+        if show_metafield_badge and item.metafields.custom.card_badge != blank
+          assign card_badge = item.metafields.custom.card_badge.value | default: item.metafields.custom.card_badge
+        endif
+        if item.compare_at_price > item.price
+          assign is_on_sale = true
+        endif
+        unless item.available
+          assign is_sold_out = true
+        endunless
+
+      when 'collection'
+        assign card_title = item.title
+        assign card_url = item.url
+        assign card_image = item.featured_image
+        if card_image == blank and item.products.first != blank
+          assign card_image = item.products.first.featured_image
+        endif
+        if show_metafield_badge and item.metafields.custom.card_badge != blank
+          assign card_badge = item.metafields.custom.card_badge.value | default: item.metafields.custom.card_badge
+        endif
+        if show_description and item.description != blank
+          assign card_excerpt = item.description | strip_html | strip | truncatewords: 18
+        endif
+
+      when 'article'
+        assign card_title = item.title
+        assign card_url = item.url
+        assign card_image = item.image
+        assign card_date = item.published_at
+        if show_description
+          assign raw_excerpt = item.excerpt_or_content | strip_html | strip
+          if raw_excerpt != blank
+            assign card_excerpt = raw_excerpt | truncatewords: 20
+          endif
+        endif
+
+      when 'page'
+        assign card_title = item.title
+        assign card_url = item.url
+        if image_override != blank
+          assign card_image = image_override
+        elsif item.metafields.custom.featured_image != blank
+          assign card_image = item.metafields.custom.featured_image.value | default: item.metafields.custom.featured_image
+        endif
+
+        if show_description
+          if excerpt_override != blank
+            assign card_excerpt = excerpt_override | strip_html | strip | truncatewords: 20
+          elsif item.metafields.custom.summary != blank
+            assign card_excerpt = item.metafields.custom.summary.value | default: item.metafields.custom.summary | strip_html | strip | truncatewords: 20
+          elsif item.content != blank
+            assign card_excerpt = item.content | strip_html | strip | truncatewords: 20
+          endif
+        endif
+    endcase
+  endif
+-%}
+
+<article class="mpl-card mpl-card--{{ card_type }}{% if is_placeholder %} mpl-card--placeholder{% endif %}">
+  <div class="mpl-card__media" style="aspect-ratio: {{ ratio }};">
+    {%- if card_image != blank -%}
+      {%- assign card_img_alt = card_image.alt | default: card_title | escape -%}
+      {{
+        card_image
+        | image_url: width: 900
+        | image_tag:
+          class: 'mpl-card__img',
+          widths: '240, 360, 540, 720, 900',
+          sizes: img_sizes,
+          loading: 'lazy',
+          decoding: 'async',
+          alt: card_img_alt
+      }}
+    {%- else -%}
+      <div class="mpl-card__placeholder" aria-hidden="true">
+        {%- if card_type == 'page' -%}
+          <svg class="mpl-card__placeholder-svg" viewBox="0 0 48 48" fill="none">
+            <rect x="10" y="6" width="28" height="36" rx="3" stroke="currentColor" stroke-width="1.5"/>
+            <path d="M16 16H32M16 22H32M16 28H25" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+          </svg>
+        {%- elsif card_type == 'article' -%}
+          <svg class="mpl-card__placeholder-svg" viewBox="0 0 48 48" fill="none">
+            <rect x="8" y="10" width="32" height="28" rx="3" stroke="currentColor" stroke-width="1.5"/>
+            <path d="M14 28L21 21L27 27L31 23L35 28" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="18" cy="18" r="2" fill="currentColor"/>
+          </svg>
+        {%- else -%}
+          <svg class="mpl-card__placeholder-svg" viewBox="0 0 48 48" fill="none">
+            <rect x="8" y="8" width="32" height="32" rx="4" stroke="currentColor" stroke-width="1.5"/>
+            <path d="M15 31L22 23L28 29L32 25L36 31" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        {%- endif -%}
+      </div>
+    {%- endif -%}
+
+    {%- if card_badge != blank or is_sold_out or is_on_sale -%}
+      <div class="mpl-card__badges">
+        {%- if is_sold_out -%}
+          <span class="mpl-badge mpl-badge--sold-out">Sold out</span>
+        {%- elsif is_on_sale -%}
+          <span class="mpl-badge mpl-badge--sale">Sale</span>
+        {%- endif -%}
+        {%- if card_badge != blank -%}
+          <span class="mpl-badge mpl-badge--meta">{{ card_badge | escape }}</span>
+        {%- endif -%}
+      </div>
+    {%- endif -%}
+  </div>
+
+  <div class="mpl-card__body">
+    {%- if card_type == 'product' and show_vendor and item.vendor != blank -%}
+      <p class="mpl-card__eyebrow">{{ item.vendor | escape }}</p>
+    {%- elsif card_type == 'article' and card_date != blank -%}
+      <p class="mpl-card__eyebrow">
+        <time datetime="{{ card_date | date: '%Y-%m-%d' }}">
+          {{ card_date | date: '%b %d, %Y' }}
+        </time>
+      </p>
+    {%- endif -%}
+
+    <h3 class="mpl-card__title">
+      {%- if is_placeholder -%}
+        <span class="mpl-card__link">{{ card_title | escape }}</span>
+      {%- else -%}
+        <a class="mpl-card__link" href="{{ card_url }}">
+          {{ card_title | escape }}
+        </a>
+      {%- endif -%}
+    </h3>
+
+    {%- if card_type == 'product' -%}
+      <div class="mpl-card__price" aria-label="Price">
+        {%- if is_placeholder -%}
+          <span class="mpl-price-current">$29.00</span>
+          <s class="mpl-price-compare">$39.00</s>
+        {%- else -%}
+          <span class="mpl-price-current">
+            {%- if item.price_varies -%}
+              From {{ item.price_min | money }}
+            {%- else -%}
+              {{ item.price | money }}
+            {%- endif -%}
+          </span>
+          {%- if is_on_sale -%}
+            <span class="mpl-visually-hidden">Original price</span>
+            <s class="mpl-price-compare">{{ item.compare_at_price | money }}</s>
+          {%- endif -%}
+        {%- endif -%}
+      </div>
+    {%- endif -%}
+
+    {%- if card_excerpt != blank -%}
+      <p class="mpl-card__excerpt">{{ card_excerpt | escape }}</p>
+    {%- endif -%}
+  </div>
+</article>
